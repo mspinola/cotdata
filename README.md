@@ -119,6 +119,10 @@ cit     = cotdata.get_cot("CC", report="supplemental")  # Index Traders (13 ags,
 legacy_fo = cotdata.get_cot("ES", report="legacy", combined=True)
 tff_fo    = cotdata.get_cot("ES", report="tff", combined=True)
 
+# The CFTC publishes TWO reports a week from 2026-12-16 (Monday and Wednesday snapshots).
+# The store keeps both; the default read stays one row a week (the Wednesday snapshot).
+every   = cotdata.get_cot("ES", cadence="all")     # both, two rows a week from the cutover
+
 # ...and, for the 13 Supplemental markets, Legacy combined joined to the Supplemental
 # week by week, so each Legacy bucket splits into "ex index" and "index traders from it":
 from cotdata import cit
