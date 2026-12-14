@@ -6,6 +6,23 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`get_cot(..., cadence=)`**, keyword-only, for the CFTC's move to two reports a week from
+  the release of 2026-12-16 (a Monday snapshot on Wednesday, a Wednesday snapshot on Friday,
+  both bases). The store keeps every report. `"weekly"` (default) returns one row a week,
+  which is what `get_cot` has always returned: from 2026-12-14 on, Monday-dated rows are left
+  out and the Friday-released Wednesday snapshot continues the series. `"all"` returns every
+  stored report. The rule is dated because holiday weeks have always produced Monday-dated
+  reports, and it never withdraws a row it has returned. Applied per listing before stitching
+  and summing. `cot.weekly_view` and `cot.SEMIWEEKLY_FROM` are the rule and its date
+  ([ADR-0004](docs/adr/ADR-0004-the-default-read-stays-weekly.md)).
+
+  No consumer change is needed to stay on a weekly series, and that is the point: every
+  lookback downstream is a row count, and on two copies of the live store holding identical
+  positions at the two cadences, four semiweekly weeks moved 141 of 2056 newest-row index
+  values by more than 10 points with no error anywhere. Read through the gate, 0 moved.
+
 ## [0.5.0] - 2026-11-20
 
 ### Added

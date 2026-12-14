@@ -3,6 +3,9 @@
 NOTE: the positioning-INDEX computation and the trading signals stay in
 cot-analyzer (CotIndexer / metrics) — cotdata owns only the raw data. This
 returns the cleaned weekly COT table; the indexer builds indices on top.
+
+"Weekly" is a property of the READ since 2026-12-16, not of the store: the CFTC went
+to two reports a week and the store keeps both, see ``weekly_view`` and ADR-0004.
 """
 import re
 
@@ -113,6 +116,49 @@ def _add_listings(base: pd.DataFrame, sym, read_fn) -> pd.DataFrame:
     return out
 
 
+# ── Cadence ───────────────────────────────────────────────────────────────
+# The CFTC published one report a week, Tuesday-dated and released Friday, until the
+# release of Wednesday 2026-12-16. From then it publishes two: a Monday snapshot on
+# Wednesday and a Wednesday snapshot on Friday (release 9316-26). The producer stores
+# every row. What a READER gets is a separate question, because every consumer written
+# before the change counts its lookbacks in rows: a "52-week" window over two rows a
+# week is a 26-week window, and nothing errors. Measured before the cutover on a store
+# holding identical positions at both cadences, four semiweekly weeks moved 147 of 2056
+# newest-row index values by more than 10 points and changed the deployed setup list
+# (docs/handoffs/2026-10-28-cot-semiweekly-impact.md, amendment 2).
+#
+# So the default read stays weekly and the second observation is something a caller
+# asks for by name. See ADR-0004.
+SEMIWEEKLY_FROM = pd.Timestamp("2026-12-14")   # the first Monday snapshot
+CADENCES = ("weekly", "all")
+
+
+def weekly_view(df: pd.DataFrame) -> pd.DataFrame:
+    """One row a week from a frame that may hold two: drop the Monday snapshots.
+
+    From ``SEMIWEEKLY_FROM`` on, a Monday-dated row is the mid-week extra and the
+    Wednesday-dated row released on Friday continues the weekly series. Everything
+    before that date is returned untouched.
+
+    DATED, not a bare weekday test: holiday weeks have always produced Monday-dated
+    reports (702 market-rows across the futures-only files since 2004), each of them the
+    only report of its week.
+
+    Not "the latest row of each week" either. That rule would return the Monday row
+    from Wednesday until Friday and then swap it for the Wednesday one, so a reader
+    would see a value and later see it replaced. A row this returns is never
+    withdrawn by a later report.
+
+    A week whose Wednesday snapshot is never published (a holiday week) simply has no
+    row, as a missed report week always has. A frame without a DatetimeIndex is
+    returned as is.
+    """
+    if df.empty or not isinstance(df.index, pd.DatetimeIndex):
+        return df
+    extra = (df.index >= SEMIWEEKLY_FROM) & (df.index.dayofweek == 0)
+    return df[~extra] if extra.any() else df
+
+
 # Each report's natural basis. Legacy, Disaggregated and TFF are published on both bases
 # and default to futures-only, which is what every existing consumer reads; the
 # Supplemental exists only on the combined basis. ``combined=None`` means "the natural one".
@@ -132,7 +178,7 @@ _READERS = {
 
 
 def get_cot(name: str, report: str = "legacy", combined: bool | None = None,
-            listing: str | None = None) -> pd.DataFrame:
+            listing: str | None = None, *, cadence: str = "weekly") -> pd.DataFrame:
     """Read a symbol's weekly COT history with predecessor code stitching.
 
     name: the internal pipeline symbol, e.g. 'ES' or 'GC'.
@@ -165,7 +211,19 @@ def get_cot(name: str, report: str = "legacy", combined: bool | None = None,
     one listing in its OWN contract units, unscaled and unstitched (e.g. ES "13874U", the
     Micro E-mini), so its counts must not be added to or differenced against another
     listing's.
+
+    cadence: "weekly" (default) returns one row a week, which is what this function has
+    always returned; since the CFTC went semiweekly on 2026-12-16 that means the Monday
+    snapshots are left out (see ``weekly_view``). "all" returns every stored report, two a
+    week from the cutover on. Row-counted lookbacks, ``.diff()`` as a weekly change and
+    anything else written against a weekly frame are wrong on "all" without being told so.
+    The filter is applied to each listing as it is read, before stitching and summing, so
+    the ``Change_in_*`` columns a summed market recomputes are week over week on "weekly".
+    Columns the CFTC supplies (``Change_in_*`` on a single listing) are passed through as
+    published, and what period they cover after the cutover has not been verified.
     """
+    if cadence not in CADENCES:
+        raise ValueError(f"Unknown cadence: {cadence!r}. Expected one of {CADENCES}")
     sym = REGISTRY.get(name)
     if sym is None:                       # allow lookup by primary CFTC code, not just symbol
         sym = next((s for s in REGISTRY.values() if s.cftc_code == name), None)
@@ -179,7 +237,8 @@ def get_cot(name: str, report: str = "legacy", combined: bool | None = None,
     if reader is None:
         raise ValueError(f"report={report!r} is published only on the futures-and-options "
                          f"combined basis; there is no futures-only series to read")
-    read_fn = getattr(store, reader)
+    read_raw = getattr(store, reader)
+    read_fn = read_raw if cadence == "all" else (lambda key: weekly_view(read_raw(key)))
 
     if sym is None or not sym.cftc_code:
         if listing is not None:
