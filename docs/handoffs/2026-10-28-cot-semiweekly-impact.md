@@ -451,7 +451,7 @@ nothing changes meaning silently. The raw store keeps everything.
 ## AMENDMENT 3, 2026-12-14: the weekly gate is built and passes its acceptance test
 
 Step 1 of the readiness plan in amendment 2. Decision record:
-[ADR-0004](../adr/ADR-0004-the-default-read-stays-weekly.md) (proposed).
+[ADR-0004](../adr/ADR-0004-the-default-read-stays-weekly.md) (accepted 2026-12-14).
 
 **What was built.** `get_cot(..., cadence="weekly" | "all")`, keyword-only, default
 `"weekly"`. `cot.weekly_view` leaves out Monday-dated rows from `cot.SEMIWEEKLY_FROM`

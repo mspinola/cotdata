@@ -1,6 +1,6 @@
 # ADR-0004: the store keeps every report, the default read stays weekly
 
-**Status:** proposed, 2026-12-14
+**Status:** accepted, 2026-12-14
 **Context:** CFTC release 9316-26 (2026-10-27), and
 [the impact assessment](../handoffs/2026-10-28-cot-semiweekly-impact.md)
 **Supersedes:** nothing.
