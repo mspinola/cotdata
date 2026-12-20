@@ -10,7 +10,7 @@ from .cot import get_cot
 from .registry import REGISTRY, Symbol, all_symbols, symbol
 from .store import load_manifest, require_schema, schema_version
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __all__ = [
     "get_cot",
     "symbol", "all_symbols", "REGISTRY", "Symbol",
