@@ -500,6 +500,18 @@ def _cmd_sched_backfill(args) -> int:
     return 0
 
 
+def _cmd_sched_lookup(args) -> int:
+    import pandas as pd
+
+    from . import release_dates
+    table = release_dates.release_dates(args.report_date,
+                                        schedule=False if args.packaged_only else None)
+    for rd, row in table.iterrows():
+        rel = "-" if pd.isna(row["release_date"]) else f"{row['release_date']:%Y-%m-%d}"
+        print(f"{rd:%Y-%m-%d}  {rel:<10}  {row['source']:<9}  {row['note']}")
+    return 0
+
+
 def main_schedule(argv=None) -> int:
     p = argparse.ArgumentParser(
         prog="cotdata-schedule",
@@ -512,8 +524,18 @@ def main_schedule(argv=None) -> int:
     pub.set_defaults(func=_cmd_sched_published)
     b = sub.add_parser("backfill", help="Resolve release_date/source across all observations.")
     b.set_defaults(func=_cmd_sched_backfill)
+    lk = sub.add_parser(
+        "lookup", help="Release date and its provenance for one or more report dates.",
+        description="When each report was released, and how that is known. Works with no "
+                    "store: the 1992-2025 history ships with the package. With a store, its "
+                    "release table is consulted first.")
+    lk.add_argument("report_date", nargs="+", help="Report (as-of) date, YYYY-MM-DD.")
+    lk.add_argument("--packaged-only", action="store_true",
+                    help="Ignore the store's release table.")
+    lk.set_defaults(func=_cmd_sched_lookup, needs_store=False)
     args = p.parse_args(argv)
-    config.store_root()
+    if getattr(args, "needs_store", True):
+        config.store_root()
     return args.func(args)
 
 

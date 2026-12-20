@@ -766,6 +766,75 @@ both what the announcements actually are and what carries the date. The 95 legac
 in the store, since the append-and-dedupe write never drops a row and losing data is the
 worse failure here. They remain distinguishable by their null `announcement_date`.
 
+## 11. Release dates for the whole history (2026-12-20)
+
+Sections 4.6 and 10 resolve a release date for weeks a store has captured or synced, which
+is 2025-09-30 on. Everything earlier was `derived`. `cotdata.release_dates` answers for the
+rest, as a lookup that needs no store. Sources and counts are in
+[../analysis/2026-12-20-release-date-history.md](../analysis/2026-12-20-release-date-history.md);
+this section records the decisions.
+
+**Past calendars were recoverable after all.** `sync_release_schedule` notes that the CFTC
+page shows one year and "earlier years cannot be recovered this way". True of the live
+page. The Internet Archive holds the page for 1997 to 2007 and 2010 to 2025, and that is
+where 1,356 of the store's 1,950 report dates now get a documented date.
+
+**The order of trust.** The existing four levels keep their order and meaning. Four are
+added between `scheduled` and `derived`:
+
+    published > observed > announced > scheduled > archived > inferred > rule > bound > derived > unknown
+
+- `archived` is the same kind of fact as `scheduled`, a calendar the CFTC published. It is
+  a separate level because the page is a capture and the report date is matched to a
+  release (first listed release on or after report date + 3), where `scheduled` rows are
+  keyed by report date when they are synced.
+- `inferred` and `bound` exist so that nothing worked out is ever labelled `announced`.
+- `rule` is the third federal business day after the report date, never before that
+  week's Friday.
+
+**The holiday-aware rule is a new level and does not replace `derived`.** Downstream code
+excludes `derived` from strict point-in-time work by comparing the stored
+`release_date_source`. Changing what `derived` computes would have moved dates under that
+label, and relabelling would have silently admitted rule-made dates into every
+`!= "derived"` filter. So `derive_release_date`, `resolve_release_date`, `PRECEDENCE` and
+the backfill are untouched, and the stored observations say what they said. The cost is
+that the lookup and the stored column can disagree on a pre-2025 holiday week (stored:
+`derived`, Friday; lookup: `archived`, Monday). The lookup is the better answer. Teaching
+the backfill to use it is a separate change, because it rewrites every observations
+partition and changes what existing filters admit.
+
+For strict work on the lookup, keep `release_dates.DOCUMENTED`. Dropping `derived` alone is
+not enough there.
+
+**A store's row always wins, unchanged.** The lookup reads `release_schedule.parquet`
+through the same `_schedule_map` precedence and returns its date, source and note as
+stored. The packaged history answers only where a store has no row. The 13 packaged 2025
+backlog rows equal the store's, so the two cannot disagree there.
+
+**Hand-read announcements, and section 10's objection.** Section 10 refuses to extract
+dates from announcement prose by machine, because a guessed date carrying an `announced`
+flag is worse than an honest fallback. `release_announcements.csv` holds 30 `announced`
+rows that do come from prose. Each is a sentence naming one report and one date, read by a
+person, quoted in the row's `note`. The objection was to inference, and where a date needed
+any (the 2019 "one on Tuesday and another on Friday" sequence, the 2013 "rolling basis")
+the row is `inferred` or `bound`.
+
+**A stale calendar loses to a known closure.** A calendar captured before an unscheduled
+closure still lists the original Friday. On the two such weeks the CFTC later announced
+(2021-06-15, 2025-01-07) the rule had the announced date and the calendar did not. So when
+a day in `UNSCHEDULED_CLOSURES` falls between the report and the calendar's date and the
+rule is later, the rule's date is returned, flagged `rule`, with the calendar's date in
+the note. One report in the store takes this path (2018-12-04).
+
+**What is refused.** Before 1992-10-06: `unknown`, no date. From 2026-12-14 (two reports a
+week) with no store row: `unknown`, because no rule is checked against that cadence and
+report date + 3 is known to be a day late on a normal week there. 1992-10 to 1996: the
+later of the two possible biweekly dates, as a `bound`, with both named.
+
+**Not done here.** The stored observations are not re-resolved (above). `observed` is never
+returned by the lookup, since it lives on observations and not in the schedule table. 2008
+and 2009 have no calendar and sit on `rule`.
+
 ## Bottom line
 
 Discovery and the spike are done. The genuine null on historical recovery holds: no

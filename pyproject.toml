@@ -49,7 +49,7 @@ cotdata-schedule = "cotdata.vintage_cli:main_schedule"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cotdata = ["*.yaml"]
+cotdata = ["*.yaml", "*.csv"]
 
 [tool.ruff]
 line-length = 100

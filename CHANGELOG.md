@@ -6,6 +6,34 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`cotdata.release_dates`**: when a report was released, for the whole history, with its
+  provenance. `release_date(report_date)` returns a `Release(report_date, release_date,
+  source, note)`; `release_dates(index)` returns a frame; `cotdata-schedule lookup DATE ...`
+  prints the same. Needs no store. Until now only a store's `release_schedule.parquet`
+  could say (88 rows from 2025-09-30), and everything earlier was report date + 3 days.
+
+  The history is packaged: `release_history.csv`, 1,304 futures-only release dates from the
+  CFTC's own calendars for 1997 to 2007 and 2010 to 2025, read from pinned Internet Archive
+  captures by `scripts/build_release_history.py`; and `release_announcements.csv`, 43
+  reports whose date the CFTC stated or bounded (the 2013, 2018-19 and 2025 shutdowns, the
+  2023 ION outage, one-off delays), each row quoting its announcement.
+
+  New source levels, below the existing four and above `derived`: `archived`, `inferred`,
+  `rule`, `bound`. The holiday-aware rule is a **new level, not a replacement for
+  `derived`**: `derive_release_date`, `resolve_release_date`, `PRECEDENCE` and what
+  `cotdata-schedule backfill` writes are all unchanged, so a consumer that filters stored
+  observations on `release_date_source != "derived"` sees exactly the rows it saw before.
+  On this lookup, filter on `release_dates.DOCUMENTED` instead: `rule`, `inferred` and
+  `bound` are not records either.
+
+  A store's rows are consulted first and returned as stored. `get_cot` is unchanged.
+  Before 1992-10-06 no date is given (`unknown`): the CFTC's own accounts conflict. For
+  1992-10 to 1996 the answer is a `bound`, because which Tuesdays shared a biweekly release
+  is not documented. Sources and measurements:
+  `docs/analysis/2026-12-20-release-date-history.md`.
+
 ## [0.6.0] - 2026-12-20
 
 ### Added
