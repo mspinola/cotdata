@@ -394,6 +394,8 @@ How it works:
   appropriations-lapse backlog on its real dates: 36,296 stored rows that `derived`
   otherwise places up to 47 days early, before the lapse that stopped them being
   published at all.
+- **Release dates for the whole history, with no store needed.** See
+  [When was a report released?](#when-was-a-report-released) below.
 
 - **Flow decomposition.** `cotdata-vintage flow` labels each week's ΔLong versus ΔShort as
   `new_longs` / `short_covering` / `new_shorts` / `long_liquidation`, by dominant leg, with
@@ -401,6 +403,50 @@ How it works:
   driven by fresh longs does not, and they are indistinguishable on a price chart. It also
   emits `days_elapsed`, because COT was **fortnightly until 1992-10-13** and holidays shift
   the rest, so a "weekly" change is not always weekly.
+
+### When was a report released?
+
+A report is dated the day positions were measured. It was public some days later: three on
+a normal week, six across a holiday, ten for every other report before October 2000, and up
+to 50 during a shutdown. Indexing a backtest on the report date reads it early.
+
+```python
+from cotdata import get_cot
+from cotdata.release_dates import DOCUMENTED, release_date, release_dates
+
+release_date("2023-01-31")
+# Release(report_date=2023-01-31, release_date=2023-02-24, source='announced',
+#         note="CFTC special announcement 2023-02-24: 'Today, staff is issuing ...")
+
+table = release_dates(get_cot("GC", "legacy").index)   # release_date, source, note
+strict = table[table["source"].isin(DOCUMENTED)]       # dates that come from a CFTC record
+```
+
+```bash
+cotdata-schedule lookup 2019-01-15 2012-12-24 1994-03-08    # works with no store
+```
+
+The history ships with the package, so this needs no store and no vintage capture.
+`get_cot` is unchanged: it still returns rows indexed by report date, and joining release
+dates on is the caller's choice. Every answer carries a `source`:
+
+| source | what it is | covers |
+|---|---|---|
+| `published`, `scheduled` | the store's release table, exactly as before | weeks a store has captured or synced |
+| `announced` | a date the CFTC stated for that report | the store's republication tables, plus 30 packaged reports: the 2013, 2018-19 and 2025 shutdowns, the 2023 ION outage, one-off delays |
+| `archived` | the CFTC's release calendar for that year, from an Internet Archive capture | 1997-04 to 2007 and 2010 to 2025 |
+| `inferred` | counted out from a CFTC statement that gives the procedure but not this date | early 1997, nine reports of the 2019 backlog |
+| `rule` | third federal business day after the report date. Not a record | 2008, 2009, and any report nothing else covers |
+| `bound` | the latest the release can have been | 1992-10 to 1996 (which Tuesdays shared a release is not documented), four reports of the 2013 shutdown |
+| `unknown` | no date is given | before 1992-10-06, and from 2026-12-14 without a store row |
+
+Two things to know. **`rule`, `inferred` and `bound` are not records**, so strict
+point-in-time work should keep `DOCUMENTED` sources and not merely drop `derived`. And
+**the store's rows come first and are returned unchanged**; the packaged history only
+answers where a store has no row. `derived` (report date + 3 days) is still what
+`cotdata-schedule backfill` stamps on stored observations when nothing better resolves;
+this lookup never returns it. Sources, counts and the checks behind the rule:
+[docs/analysis/2026-12-20-release-date-history.md](docs/analysis/2026-12-20-release-date-history.md).
 
 **Run capture on the producer, not a replica**, and schedule it **daily**: nearly every
 request returns 304, so a daily run is close to free while catching holiday-shifted and
